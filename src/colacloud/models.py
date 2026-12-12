@@ -1,7 +1,7 @@
 """Pydantic models for COLA Cloud API responses."""
 
 from datetime import date
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -60,6 +60,18 @@ class ColaBarcode(BaseModel):
     height_pixels: int | None = None
     orientation: str | None = None
     relative_image_position: str | None = None
+
+    model_config = ConfigDict(extra="ignore")
+
+
+class ColaProductionActivity(BaseModel):
+    """One credited activity on a domestic filing. A role can have several rows."""
+
+    activity: Literal["distilled", "brewed", "bottled", "packed", "produced", "blended"]
+    company_name: str | None = None
+    city: str | None = None
+    state: str | None = None
+    permit_number: str | None = None
 
     model_config = ConfigDict(extra="ignore")
 
@@ -161,6 +173,7 @@ class ColaDetail(BaseModel):
     # Related data
     images: list[ColaImage] = Field(default_factory=list)
     barcodes: list[ColaBarcode] = Field(default_factory=list)
+    production_activities: list[ColaProductionActivity] = Field(default_factory=list)
 
     model_config = ConfigDict(extra="ignore")
 

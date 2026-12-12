@@ -161,6 +161,10 @@ print(cola.product_name)
 print(cola.product_type)
 print(cola.abv)
 
+# A single filing can credit multiple parties for the same activity.
+for row in cola.production_activities:
+    print(row.activity, row.company_name, row.city, row.state, row.permit_number)
+
 # Images
 for image in cola.images:
     print(f"{image.container_position}: {image.image_url}")
@@ -174,6 +178,12 @@ print(cola.llm_product_description)
 print(cola.llm_category_path)
 print(cola.llm_tasting_note_flavors)
 ```
+
+Both sync and async detail calls return a list of `ColaProductionActivity` objects.
+An empty list means no rows are available. A row may identify only a state or
+only a company. Its permit belongs to the credited activity and can differ from
+the filing permit. A bottler's address may be its business address.
+See the [production activity definitions](https://docs.colacloud.us/data-products/snowflake#cola_production_activities).
 
 #### Iterate All Results
 

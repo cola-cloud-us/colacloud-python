@@ -59,6 +59,11 @@ class TestAsyncColasResource:
 
         assert isinstance(cola, ColaDetail)
         assert cola.ttb_id == "12345678"
+        assert [row.activity for row in cola.production_activities] == [
+            "distilled",
+            "distilled",
+            "bottled",
+        ]
 
     async def test_get_cola_not_found(self, httpx_mock: HTTPXMock):
         httpx_mock.add_response(
