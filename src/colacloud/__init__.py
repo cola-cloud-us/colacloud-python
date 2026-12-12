@@ -72,6 +72,7 @@ from .models import (
     QuotaInfo,
     ReferenceDataDetailResponse,
     ReferenceDataResponse,
+    SearchDefaults,
     UsageInfo,
     UsageResponse,
 )
@@ -106,6 +107,7 @@ __all__ = [
     "RateLimitError",
     "ReferenceDataDetailResponse",
     "ReferenceDataResponse",
+    "SearchDefaults",
     "ServerError",
     "UsageInfo",
     "UsageResponse",

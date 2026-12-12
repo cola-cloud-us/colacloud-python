@@ -3,6 +3,7 @@
 from collections.abc import AsyncIterator, Callable, Iterator
 from typing import Any, TypeVar
 
+from .exceptions import ColaCloudError, ValidationError
 from .models import ColaSummary, Pagination, PermitteeSummary
 
 T = TypeVar("T", ColaSummary, PermitteeSummary)
@@ -10,6 +11,34 @@ T = TypeVar("T", ColaSummary, PermitteeSummary)
 # Type alias for fetch_page functions
 FetchPageFunc = Callable[[int], tuple[list[T], Pagination]]
 AsyncFetchPageFunc = Callable[[int], "tuple[list[T], Pagination]"]
+
+
+def search_page_params(page: int, per_page: int, cursor: str | None) -> dict[str, Any]:
+    """An empty cursor selects cursor mode. Only omission selects numbered pages."""
+    params: dict[str, Any] = {"per_page": min(per_page, 100)}
+    if cursor is not None:
+        if page != 1 or cursor.strip() != cursor:
+            raise ValidationError("Use an empty or unmodified cursor without a page number.")
+        params["cursor"] = cursor
+    else:
+        if not 1 <= page <= 100:
+            raise ValidationError("Use pages 1 through 100, or start with cursor=''.")
+        params["page"] = page
+    return params
+
+
+def advance_cursor(cursor: str | None, pagination: Pagination) -> str | None:
+    """Fail closed if a continuation would restart a metered search."""
+    if cursor is None:
+        return None
+    if pagination.mode != "cursor" or pagination.has_more is None:
+        raise ColaCloudError("Expected cursor pagination with has_more.")
+    if not pagination.has_more:
+        return None
+    token = pagination.next_cursor
+    if not token or token == cursor or token.strip() != token:
+        raise ColaCloudError("Expected a new, nonempty next_cursor.")
+    return token
 
 
 class PaginatedIterator(Iterator[T]):
@@ -30,6 +59,8 @@ class PaginatedIterator(Iterator[T]):
         self,
         fetch_page: Callable[[int], tuple[list[T], Pagination]],
         start_page: int = 1,
+        *,
+        max_pages: int | None = None,
     ) -> None:
         """Initialize the paginated iterator.
 
@@ -37,8 +68,12 @@ class PaginatedIterator(Iterator[T]):
             fetch_page: Function that takes a page number and returns
                 (items, pagination) tuple.
             start_page: Starting page number (default: 1).
+            max_pages: Stop after at most this many requests for pages.
         """
         self._fetch_page: Callable[[int], tuple[list[T], Pagination]] = fetch_page
+        if max_pages is not None and max_pages < 1:
+            raise ValueError("max_pages must be positive")
+        self._stop_page = None if max_pages is None else start_page + max_pages
         self._current_page = start_page
         self._items: list[T] = []
         self._item_index = 0
@@ -56,7 +91,9 @@ class PaginatedIterator(Iterator[T]):
             return item
 
         # Check if we've exhausted all pages
-        if self._exhausted:
+        if self._exhausted or (
+            self._stop_page is not None and self._current_page >= self._stop_page
+        ):
             raise StopIteration
 
         # Fetch next page
@@ -69,7 +106,7 @@ class PaginatedIterator(Iterator[T]):
             self._exhausted = True
         elif self._pagination.has_more is not None:
             self._exhausted = not self._pagination.has_more
-        elif self._pagination.pages is not None:
+        elif self._pagination.pages is not None and self._pagination.page is not None:
             self._exhausted = self._pagination.page >= self._pagination.pages
 
         # If no items in this page, we're done
@@ -110,6 +147,8 @@ class AsyncPaginatedIterator(AsyncIterator[T]):
         self,
         fetch_page: Callable[[int], Any],  # Returns Awaitable[tuple[list[T], Pagination]]
         start_page: int = 1,
+        *,
+        max_pages: int | None = None,
     ) -> None:
         """Initialize the async paginated iterator.
 
@@ -117,8 +156,12 @@ class AsyncPaginatedIterator(AsyncIterator[T]):
             fetch_page: Async function that takes a page number and returns
                 (items, pagination) tuple.
             start_page: Starting page number (default: 1).
+            max_pages: Stop after at most this many requests for pages.
         """
         self._fetch_page = fetch_page
+        if max_pages is not None and max_pages < 1:
+            raise ValueError("max_pages must be positive")
+        self._stop_page = None if max_pages is None else start_page + max_pages
         self._current_page = start_page
         self._items: list[T] = []
         self._item_index = 0
@@ -136,7 +179,9 @@ class AsyncPaginatedIterator(AsyncIterator[T]):
             return item
 
         # Check if we've exhausted all pages
-        if self._exhausted:
+        if self._exhausted or (
+            self._stop_page is not None and self._current_page >= self._stop_page
+        ):
             raise StopAsyncIteration
 
         # Fetch next page
@@ -149,7 +194,7 @@ class AsyncPaginatedIterator(AsyncIterator[T]):
             self._exhausted = True
         elif self._pagination.has_more is not None:
             self._exhausted = not self._pagination.has_more
-        elif self._pagination.pages is not None:
+        elif self._pagination.pages is not None and self._pagination.page is not None:
             self._exhausted = self._pagination.page >= self._pagination.pages
 
         # If no items in this page, we're done

@@ -32,7 +32,7 @@ from .models import (
     UsageInfo,
     UsageResponse,
 )
-from .pagination import AsyncPaginatedIterator
+from .pagination import AsyncPaginatedIterator, advance_cursor, search_page_params
 
 DEFAULT_BASE_URL = "https://app.colacloud.us/api/v1"
 DEFAULT_TIMEOUT = 30.0
@@ -68,6 +68,7 @@ class AsyncColasResource:
         sort: str | None = None,
         page: int = 1,
         per_page: int = 20,
+        cursor: str | None = None,
     ) -> ColaListResponse:
         """List and search COLAs with pagination.
 
@@ -91,7 +92,8 @@ class AsyncColasResource:
             volume_max: Filter by maximum package volume.
             container_type: Filter by one or more derived container types.
             sort: Sort order, such as "approval_date_desc" or "relevance_desc".
-            page: Page number (default: 1).
+            page: Page number from 1 through 100 (default: 1).
+            cursor: Empty string to start, or next_cursor to continue with the same filters.
             per_page: Results per page (default: 20, max: 100).
 
         Returns:
@@ -103,7 +105,7 @@ class AsyncColasResource:
             ValidationError: If request parameters are invalid.
             ColaCloudError: For other API errors.
         """
-        params: dict[str, Any] = {"page": page, "per_page": min(per_page, 100)}
+        params = search_page_params(page, per_page, cursor)
 
         if q:
             params["q"] = q
@@ -189,6 +191,8 @@ class AsyncColasResource:
         container_type: str | None = None,
         sort: str | None = None,
         per_page: int = 100,
+        cursor: str | None = None,
+        max_pages: int | None = None,
     ) -> AsyncPaginatedIterator[ColaSummary]:
         """Iterate through all matching COLAs with automatic pagination.
 
@@ -216,6 +220,8 @@ class AsyncColasResource:
             container_type: Filter by one or more derived container types.
             sort: Sort order, such as "approval_date_desc" or "relevance_desc".
             per_page: Results per page (default: 100, max: 100).
+            cursor: Empty string to start, or next_cursor to resume. Omit for numbered pages.
+            max_pages: Limit page requests, for example 2 with per_page=10 for up to 20 rows.
 
         Yields:
             ColaSummary objects for each matching COLA.
@@ -228,6 +234,7 @@ class AsyncColasResource:
         """
 
         async def fetch_page(page: int) -> tuple[list[ColaSummary], Pagination]:
+            nonlocal cursor
             response = await self.list(
                 q=q,
                 product_type=product_type,
@@ -248,12 +255,14 @@ class AsyncColasResource:
                 volume_max=volume_max,
                 container_type=container_type,
                 sort=sort,
-                page=page,
+                page=page if cursor is None else 1,
+                cursor=cursor,
                 per_page=per_page,
             )
+            cursor = advance_cursor(cursor, response.pagination)
             return response.data, response.pagination
 
-        return AsyncPaginatedIterator(fetch_page)
+        return AsyncPaginatedIterator(fetch_page, max_pages=max_pages)
 
 
 class AsyncPermitteesResource:
@@ -271,6 +280,7 @@ class AsyncPermitteesResource:
         sort: str | None = None,
         page: int = 1,
         per_page: int = 20,
+        cursor: str | None = None,
     ) -> PermitteeListResponse:
         """List and search permittees with pagination.
 
@@ -279,7 +289,8 @@ class AsyncPermitteesResource:
             state: Filter by state (two-letter code, e.g., "CA", "NY").
             is_active: Filter by active status.
             sort: Sort order, such as "colas_desc" or "relevance_desc".
-            page: Page number (default: 1).
+            page: Page number from 1 through 100 (default: 1).
+            cursor: Empty string to start, or next_cursor to continue with the same filters.
             per_page: Results per page (default: 20, max: 100).
 
         Returns:
@@ -291,7 +302,7 @@ class AsyncPermitteesResource:
             ValidationError: If request parameters are invalid.
             ColaCloudError: For other API errors.
         """
-        params: dict[str, Any] = {"page": page, "per_page": min(per_page, 100)}
+        params = search_page_params(page, per_page, cursor)
 
         if q:
             params["q"] = q
@@ -332,6 +343,8 @@ class AsyncPermitteesResource:
         is_active: bool | None = None,
         sort: str | None = None,
         per_page: int = 100,
+        cursor: str | None = None,
+        max_pages: int | None = None,
     ) -> AsyncPaginatedIterator[PermitteeSummary]:
         """Iterate through all matching permittees with automatic pagination.
 
@@ -344,6 +357,8 @@ class AsyncPermitteesResource:
             is_active: Filter by active status.
             sort: Sort order, such as "colas_desc" or "relevance_desc".
             per_page: Results per page (default: 100, max: 100).
+            cursor: Empty string to start, or next_cursor to resume. Omit for numbered pages.
+            max_pages: Limit page requests, for example 2 with per_page=10 for up to 20 rows.
 
         Yields:
             PermitteeSummary objects for each matching permittee.
@@ -356,17 +371,20 @@ class AsyncPermitteesResource:
         """
 
         async def fetch_page(page: int) -> tuple[list[PermitteeSummary], Pagination]:
+            nonlocal cursor
             response = await self.list(
                 q=q,
                 state=state,
                 is_active=is_active,
                 sort=sort,
-                page=page,
+                page=page if cursor is None else 1,
+                cursor=cursor,
                 per_page=per_page,
             )
+            cursor = advance_cursor(cursor, response.pagination)
             return response.data, response.pagination
 
-        return AsyncPaginatedIterator(fetch_page)
+        return AsyncPaginatedIterator(fetch_page, max_pages=max_pages)
 
 
 class AsyncBarcodeResource:
