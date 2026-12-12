@@ -121,6 +121,8 @@ class TestColasResource:
         assert isinstance(cola, ColaDetail)
         assert cola.ttb_id == "12345678"
         assert len(cola.images) == 2
+        assert [row.state for row in cola.production_activities] == ["in", "ky", None]
+        assert cola.production_activities[1].permit_number != cola.permit_number
 
     def test_get_cola_not_found(self, httpx_mock: HTTPXMock):
         httpx_mock.add_response(

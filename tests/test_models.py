@@ -2,6 +2,7 @@
 
 from datetime import date
 
+from colacloud import ColaProductionActivity
 from colacloud.models import (
     BarcodeLookupResponse,
     BarcodeLookupResult,
@@ -100,6 +101,22 @@ class TestColaDetail:
         assert cola.llm_liquor_grains == ["corn", "rye", "barley"]
         assert len(cola.images) == 2
         assert len(cola.barcodes) == 1
+
+    def test_production_activities(self, sample_cola_detail):
+        detail = ColaDetail.model_validate(sample_cola_detail)
+        assert isinstance(detail.production_activities[0], ColaProductionActivity)
+        assert [row.model_dump() for row in detail.production_activities] == sample_cola_detail[
+            "production_activities"
+        ]
+
+    def test_missing_and_empty_production_activities(self, sample_cola_detail):
+        sample_cola_detail.pop("production_activities")
+        previous = ColaDetail.model_validate(sample_cola_detail)
+        assert previous.production_activities == []
+        sample_cola_detail["production_activities"] = []
+        current = ColaDetail.model_validate(sample_cola_detail)
+        assert current.production_activities == []
+        assert previous.production_activities is not current.production_activities
 
     def test_cola_detail_images(self, sample_cola_detail):
         cola = ColaDetail.model_validate(sample_cola_detail)

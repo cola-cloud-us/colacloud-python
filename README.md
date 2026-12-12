@@ -97,7 +97,7 @@ async def main():
         response = await client.colas.list(q="bourbon")
 
         # Async iteration
-        async for cola in client.colas.iterate(q="whiskey"):
+        async for cola in client.colas.iterate(q="whiskey", cursor="", per_page=5, max_pages=2):
             print(cola.ttb_id)
 
 
@@ -110,7 +110,7 @@ asyncio.run(main())
 
 #### List/Search COLAs
 
-The following is a filter reference, not a known matching query: filters are combined. `origin` matches a recorded state/country name, not all domestic records. Use the quickstart for a small verified query.
+The example below lists filter options. Filters combine, so using every option at once can produce an empty result. Use `origin` for a recorded state or country name and `domestic_or_imported` for the broader distinction.
 
 ```python
 response = client.colas.list(
@@ -130,7 +130,7 @@ response = client.colas.list(
     volume_min=375,
     volume_max=750,
     container_type="bottle,can",
-    sort="relevance_desc",  # Or approval_date_desc
+    sort="approval_date_desc",  # Default, newest approvals first
     page=1,
     per_page=20,  # Max 100
 )
@@ -161,6 +161,10 @@ print(cola.product_name)
 print(cola.product_type)
 print(cola.abv)
 
+# A single filing can credit multiple parties for the same activity.
+for row in cola.production_activities:
+    print(row.activity, row.company_name, row.city, row.state, row.permit_number)
+
 # Images
 for image in cola.images:
     print(f"{image.container_position}: {image.image_url}")
@@ -175,24 +179,44 @@ print(cola.llm_category_path)
 print(cola.llm_tasting_note_flavors)
 ```
 
-#### Iterate All Results
+Both sync and async detail calls return a list of `ColaProductionActivity` objects.
+An empty list means no rows are available. A row may identify only a state or
+only a company. Its permit belongs to the credited activity and can differ from
+the filing permit. A bottler's address may be its business address.
+See the [production activity definitions](https://docs.colacloud.us/data-products/snowflake#cola_production_activities).
 
-Iteration covers the matching query scope, not the entire registry. Without explicit dates the API defaults to the last 365 days. Totals and page counts may be null; the SDK iterator handles continuation. Date eligibility can fall back from approval date to application/latest-update date. Each page uses your plan allowance.
+#### Search history and pagination
+
+One result represents one filing. Ordinary searches without dates start 365 days ago.
+An exact 14-digit TTB ID in `q` or a status of `expired`, `surrendered` or `revoked`
+searches all available years. An explicit approval-date bound takes precedence, is
+inclusive and excludes undated filings. For dated history use `approval_date_from="2005-01-01"`.
+Inspect `response.defaults_applied` for the automatic date and `response.search_mode`
+for a special match such as `ttb_id`.
+
+Numbered pages run from 1 through 100. For longer results, keep the default sort,
+send `cursor=""` to start, then pass `response.pagination.next_cursor` unchanged
+with the same filters and page size. Stop when `has_more` is false. A missing
+total means the count is unknown. Each returned row uses one list record.
 
 ```python
-# Automatically handles pagination
-for cola in client.colas.iterate(
-    q="bourbon",
-    per_page=100,
-    approval_date_from="2026-08-01",
-    approval_date_to="2026-08-31",
+# Both sync and async iterators accept cursor and max_pages.
+# This loop reads at most two pages of five rows each.
+for filing in client.colas.iterate(
+    brand_name="Ceria",
+    product_type="malt beverage",
+    approval_date_from="2021-03-01",
+    approval_date_to="2021-03-31",
+    cursor="",
+    per_page=5,
+    max_pages=2,
 ):
-    print(cola.ttb_id)
-
-# With filters
-for cola in client.colas.iterate(product_type="distilled spirits", origin="Kentucky", abv_min=40.0):
-    process_cola(cola)
+    print(filing.ttb_id, filing.application_status, filing.domestic_or_imported)
 ```
+
+Use `.list()` for one page or to save a continuation for later. Both pagination
+modes also work on `client.permittees`. See the
+[registry reference](https://docs.colacloud.us/registry-reference) for examples.
 
 ### Permittees
 

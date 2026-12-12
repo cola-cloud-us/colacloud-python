@@ -62,6 +62,29 @@ SAMPLE_COLA_DETAIL = {
     "has_back_image": True,
     "has_neck_image": False,
     "has_strip_image": False,
+    "production_activities": [
+        {
+            "activity": "distilled",
+            "company_name": None,
+            "city": None,
+            "state": "in",
+            "permit_number": None,
+        },
+        {
+            "activity": "distilled",
+            "company_name": "Test Distillery",
+            "city": "frankfort",
+            "state": "ky",
+            "permit_number": "DSP-KY-00000",
+        },
+        {
+            "activity": "bottled",
+            "company_name": "Example Bottling",
+            "city": None,
+            "state": None,
+            "permit_number": None,
+        },
+    ],
     "images": [
         {
             "ttb_image_id": "IMG001",

@@ -1,7 +1,7 @@
 """Pydantic models for COLA Cloud API responses."""
 
 from datetime import date
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -9,12 +9,20 @@ from pydantic import BaseModel, ConfigDict, Field
 class Pagination(BaseModel):
     """Pagination information for list endpoints."""
 
-    page: int
+    page: int | None = None
     per_page: int
     total: int | None = None
     pages: int | None = None
     has_more: bool | None = None
     mode: str | None = None
+    next_cursor: str | None = None
+
+
+class SearchDefaults(BaseModel):
+    """Automatic date bounds for COLA searches, including empty results."""
+
+    date_range: bool
+    date_from: date | None = None
 
 
 class QuotaInfo(BaseModel):
@@ -64,15 +72,29 @@ class ColaBarcode(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
 
+class ColaProductionActivity(BaseModel):
+    """One credited activity on a domestic filing. A role can have several rows."""
+
+    activity: Literal["distilled", "brewed", "bottled", "packed", "produced", "blended"]
+    company_name: str | None = None
+    city: str | None = None
+    state: str | None = None
+    permit_number: str | None = None
+
+    model_config = ConfigDict(extra="ignore")
+
+
 class ColaSummary(BaseModel):
     """Summary COLA information returned in list responses."""
 
     ttb_id: str
-    brand_name: str
+    brand_name: str | None
     product_name: str | None = None
     product_type: str
     class_name: str | None = None
     origin_name: str | None = None
+    domestic_or_imported: str | None = None
+    application_status: str | None = None
     permit_number: str
     # Explicit "Used on label" name from the form; null is not proof of absence.
     applicant_trade_name: str | None = None
@@ -88,7 +110,7 @@ class ColaDetail(BaseModel):
 
     # Core fields
     ttb_id: str
-    brand_name: str
+    brand_name: str | None
     product_name: str | None = None
     product_type: str
     class_id: str | None = None
@@ -161,6 +183,8 @@ class ColaDetail(BaseModel):
     # Related data
     images: list[ColaImage] = Field(default_factory=list)
     barcodes: list[ColaBarcode] = Field(default_factory=list)
+    product_facts: dict[str, Any] | None = None
+    production_activities: list[ColaProductionActivity] = Field(default_factory=list)
 
     model_config = ConfigDict(extra="ignore")
 
@@ -245,6 +269,8 @@ class ColaListResponse(PaginatedResponse):
     """Response from list COLAs endpoint."""
 
     data: list[ColaSummary]
+    defaults_applied: SearchDefaults | None = None
+    search_mode: str | None = None
 
 
 class ColaDetailResponse(BaseModel):
